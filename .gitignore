@@ -1,0 +1,40 @@
+# Rust / Cargo (Cargo.lock은 바이너리 앱 재현 빌드를 위해 추적 유지)
+/target/
+**/*.rs.bk
+*.pdb
+
+# Tauri v2 자동 생성 스키마
+/gen/schemas/
+
+# Node / Vite / TypeScript
+/node_modules/
+/dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# DocMorph 작업 상태 파일 및 로컬 OCR 모델 바이너리
+.docmorph.json
+.docmorph.json.tmp
+docmorph.json
+docmorph-backup.json
+*.onnx
+
+# 환경 변수 및 로그
+.env
+.env.local
+.env.*.local
+*.log
+
+# OS / 에디터
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
