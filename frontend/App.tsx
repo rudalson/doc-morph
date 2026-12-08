@@ -22,9 +22,11 @@ import {
   OcrFinishedEvent,
   OcrPageDoneEvent,
   PageItem,
+  PagePlacement,
   PdfExportSettings,
   PdfFinishedEvent,
   PdfProgressEvent,
+  ReorderPageResponse,
   resolveEffectivePage,
   SortMode,
 } from "./types";
@@ -330,12 +332,22 @@ export default function App() {
     setPages(updated);
   };
 
-  const handleReorder = async (fromIdx: number, toIdx: number) => {
-    const updated = await invoke<PageItem[]>("reorder_page", {
-      fromIdx,
-      toIdx,
-    });
-    setPages(updated);
+  const handleReorder = async (sourcePath: string, targetPath: string, placement: PagePlacement) => {
+    try {
+      const updated = await invoke<ReorderPageResponse>("reorder_page", {
+        sourcePath,
+        targetPath,
+        placement,
+      });
+      setPages(updated.pages);
+      setSortMode(updated.sort_mode);
+      if (updated.changed) {
+        setSelectedPath(sourcePath);
+        setStatusMessage("페이지 순서를 변경했습니다.");
+      }
+    } catch (err) {
+      setStatusMessage(String(err));
+    }
   };
 
   const handleRotatePage = async (path: string, deltaDeg: number) => {
@@ -627,7 +639,13 @@ export default function App() {
               onRotatePage={(path, delta) => void handleRotatePage(path, delta)}
               onResetTransforms={(path) => void handleResetTransforms(path)}
               onSetManualPage={(path, mode, val) => void handleSetManualPage(path, mode, val)}
-              onReorder={(from, to) => void handleReorder(from, to)}
+              onReorder={(from, to) => {
+                const source = pages[from];
+                const target = pages[to];
+                if (source && target) {
+                  void handleReorder(source.path, target.path, from < to ? "after" : "before");
+                }
+              }}
               onContextMenuPage={(e, page) =>
                 setContextMenu({ x: e.clientX, y: e.clientY, page })
               }
@@ -674,7 +692,7 @@ export default function App() {
             setLightboxStartCrop(false);
             setLightboxOpen(true);
           }}
-          onReorder={(from, to) => void handleReorder(from, to)}
+          onReorder={(source, target, placement) => void handleReorder(source, target, placement)}
           onContextMenuPage={(e, page) =>
             setContextMenu({ x: e.clientX, y: e.clientY, page })
           }

@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Crop, Image, LayoutGrid, Search, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Check, Crop, GripVertical, Image, LayoutGrid, Search, X } from "lucide-react";
 import { WorkspaceEmpty } from "./WorkspaceEmpty";
 import {
   docImgUrl,
   formatBytes,
   PageItem,
+  PagePlacement,
   QuickFilter,
   resolveEffectivePage,
 } from "../types";
@@ -26,9 +27,31 @@ interface ThumbnailGridProps {
   onCropCheckedPages: () => void;
   onClearCropCheckedPages: () => void;
   onOpenLightbox: (path: string) => void;
-  onReorder: (fromIdx: number, toIdx: number) => void;
+  onReorder: (sourcePath: string, targetPath: string, placement: PagePlacement) => void;
   onContextMenuPage: (e: React.MouseEvent, page: PageItem) => void;
   onRequestDeletePage: (page: PageItem) => void;
+}
+
+interface PageDrag {
+  pointerId: number;
+  path: string;
+  startX: number;
+  startY: number;
+  active: boolean;
+}
+
+interface DropTarget {
+  path: string;
+  side: PagePlacement;
+}
+
+function findDropTarget(viewport: HTMLDivElement, x: number, y: number, source: string): DropTarget | null {
+  const card = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-page-path]");
+  const path = card?.dataset.pagePath;
+  if (!card || !path || path === source || !viewport.contains(card)) return null;
+
+  const bounds = card.getBoundingClientRect();
+  return { path, side: x < bounds.left + bounds.width / 2 ? "before" : "after" };
 }
 
 export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
@@ -55,8 +78,11 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   const [pathInput, setPathInput] = useState(currentDir);
   const [searchQuery, setSearchQuery] = useState("");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dragSource, setDragSource] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const dragRef = useRef<PageDrag | null>(null);
+  const suppressClickRef = useRef(false);
+  const scrollFrameRef = useRef<number | null>(null);
   const lastAnchorPathRef = useRef<string | null>(null);
 
   const checkedSet = useMemo(() => new Set(checkedPaths), [checkedPaths]);
@@ -64,6 +90,69 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
     () => pages.some((p) => checkedSet.has(p.path) && p.crop_rect !== null),
     [pages, checkedSet]
   );
+
+  const stopDragScroll = useCallback(() => {
+    if (scrollFrameRef.current !== null) {
+      cancelAnimationFrame(scrollFrameRef.current);
+      scrollFrameRef.current = null;
+    }
+  }, []);
+
+  const clearDrag = useCallback(() => {
+    stopDragScroll();
+    dragRef.current = null;
+    setDragSource(null);
+    setDropTarget(null);
+  }, [stopDragScroll]);
+
+  function updatePageDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const { clientX, clientY, currentTarget: viewport } = event;
+    if (!drag.active) {
+      if (Math.hypot(clientX - drag.startX, clientY - drag.startY) < 5) return;
+      drag.active = true;
+      suppressClickRef.current = true;
+      setDragSource(drag.path);
+    }
+
+    const source = drag.path;
+    function updateDropIndicator() {
+      const target = findDropTarget(viewport, clientX, clientY, source);
+      setDropTarget((current) =>
+        current?.path === target?.path && current?.side === target?.side ? current : target
+      );
+    }
+
+    updateDropIndicator();
+    stopDragScroll();
+    const bounds = viewport.getBoundingClientRect();
+    const edge = Math.min(64, bounds.height / 4);
+    if (edge === 0 || clientX < bounds.left || clientX > bounds.right || clientY < bounds.top || clientY > bounds.bottom) return;
+    const nearTop = Math.max(0, 1 - (clientY - bounds.top) / edge);
+    const nearBottom = Math.max(0, 1 - (bounds.bottom - clientY) / edge);
+    const step = Math.round(14 * (nearBottom - nearTop));
+    if (step === 0) return;
+
+    function advance() {
+      const previous = viewport.scrollTop;
+      viewport.scrollTop += step;
+      if (viewport.scrollTop === previous) {
+        scrollFrameRef.current = null;
+        return;
+      }
+      updateDropIndicator();
+      scrollFrameRef.current = requestAnimationFrame(advance);
+    }
+    scrollFrameRef.current = requestAnimationFrame(advance);
+  }
+
+  function cancelPointerDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (dragRef.current?.pointerId === event.pointerId) clearDrag();
+  }
+
+  useEffect(() => stopDragScroll, [stopDragScroll]);
 
   useEffect(() => {
     setPathInput(currentDir);
@@ -118,6 +207,11 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   useEffect(() => {
     if (!shortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && dragRef.current) {
+        suppressClickRef.current = dragRef.current.active;
+        clearDrag();
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -153,7 +247,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredEntries, pages, selectedPath, shortcutsEnabled, onSelect, onOpenLightbox, onRequestDeletePage]);
+  }, [clearDrag, filteredEntries, pages, selectedPath, shortcutsEnabled, onSelect, onOpenLightbox, onRequestDeletePage]);
 
   const filterButtons: { key: QuickFilter; label: string; count: number }[] = [
     { key: "all", label: "전체", count: pages.length },
@@ -163,6 +257,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   ];
 
   const folderName = currentDir.split(/[\\/]/).filter(Boolean).at(-1) || "작업 공간";
+  const canReorder = filteredEntries.length > 1 && !transformBusy;
 
   return (
     <section className="glass-panel gallery-panel" aria-label="스캔 이미지">
@@ -256,7 +351,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
             })}
           </div>
           {pages.length > 0 && <span className="gallery-key-hint text-[11px] text-slate-400">
-            체크박스 / Ctrl·Shift+클릭: 다중 선택 · 더블클릭: 크게 보기
+            끌기: 순서 변경 · Ctrl·Shift+클릭: 다중 선택 · 더블클릭: 크게 보기
           </span>}
         </div>
 
@@ -328,7 +423,24 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
       </div>
 
       {/* Grid */}
-      <div className="gallery-content">
+      <div
+        className="gallery-content"
+        data-reordering={dragSource !== null || undefined}
+        onPointerMove={updatePageDrag}
+        onPointerUp={(e) => {
+          const drag = dragRef.current;
+          if (!drag || drag.pointerId !== e.pointerId) return;
+          const moved = drag.active || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= 5;
+          if (moved && canReorder) {
+            suppressClickRef.current = true;
+            const target = findDropTarget(e.currentTarget, e.clientX, e.clientY, drag.path);
+            if (target) onReorder(drag.path, target.path, target.side);
+          }
+          clearDrag();
+        }}
+        onPointerCancel={cancelPointerDrag}
+        onLostPointerCapture={cancelPointerDrag}
+      >
         {filteredEntries.length === 0 ? (
           <WorkspaceEmpty
             filtered={pages.length > 0}
@@ -350,7 +462,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
               const isChecked = checkedSet.has(page.path);
               const eff = resolveEffectivePage(page);
               const isDup = eff !== null && duplicateSet.has(eff);
-              const isDragTarget = dragOverIndex === index && dragIndex !== index;
+              const dropSide = dropTarget?.path === page.path ? dropTarget.side : undefined;
 
               const toggleCheck = (targetPath: string, withShift: boolean) => {
                 const next = new Set(checkedSet);
@@ -409,25 +521,21 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
               return (
                 <div
                   key={page.path}
-                  draggable
-                  onDragStart={() => setDragIndex(index)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (dragOverIndex !== index) setDragOverIndex(index);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragIndex !== null && dragIndex !== index) {
-                      onReorder(dragIndex, index);
-                    }
-                    setDragIndex(null);
-                    setDragOverIndex(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setDragOverIndex(null);
+                  onPointerDown={(e) => {
+                    if (!e.isPrimary || e.button !== 0) return;
+                    suppressClickRef.current = false;
+                    if (!canReorder || (e.target instanceof Element && e.target.closest("button"))) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    dragRef.current = {
+                      pointerId: e.pointerId,
+                      path: page.path,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      active: false,
+                    };
                   }}
                   onClick={(e) => {
+                    if (suppressClickRef.current) return;
                     if (e.ctrlKey || e.metaKey) {
                       toggleCheck(page.path, false);
                       onSelect(page.path);
@@ -439,7 +547,9 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                       onSelect(page.path);
                     }
                   }}
-                  onDoubleClick={() => onOpenLightbox(page.path)}
+                  onDoubleClick={() => {
+                    if (!suppressClickRef.current) onOpenLightbox(page.path);
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     onSelect(page.path);
@@ -447,9 +557,12 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                   }}
                   title={`${page.file_name}\n${page.display_width}×${page.display_height} · ${formatBytes(page.file_size)}${page.rotation_deg !== 0 ? `\n회전: ${page.rotation_deg}°` : ""}${page.crop_rect ? "\n잘림 적용됨" : ""}${eff !== null ? `\n페이지: ${eff}` : ""}`}
                   className="document-card group"
+                  data-page-path={page.path}
+                  data-reorderable={canReorder || undefined}
                   data-selected={isSelected || undefined}
                   data-checked={isChecked || undefined}
-                  data-drop-target={isDragTarget || undefined}
+                  data-drag-source={dragSource === page.path || undefined}
+                  data-drop-side={dropSide}
                   style={visibleIndex < 12 ? { "--card-delay": `${visibleIndex * 22}ms` } as React.CSSProperties : undefined}
                 >
                   {/* Top row: checkbox + order + badge */}
@@ -474,8 +587,9 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                       >
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
                       </button>
-                      <span className="text-[11px] font-semibold text-slate-300 bg-white/6 px-1.5 py-0.5 rounded">
-                        #{index + 1}
+                      <span className="document-order text-[11px] font-semibold text-slate-300 bg-white/6 px-1.5 py-0.5 rounded" title="카드를 끌어 다른 카드의 앞이나 뒤에 놓으세요">
+                        {canReorder && <GripVertical size={12} aria-hidden="true" />}
+                        <span>#{index + 1}</span>
                       </span>
                     </div>
                     <span

@@ -314,7 +314,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={pageIndex <= 0}
+              disabled={transformBusy || pageIndex <= 0}
               onClick={() => onReorder(pageIndex, pageIndex - 1)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/12 disabled:opacity-35 disabled:pointer-events-none text-slate-200 text-[11px] border border-white/10 transition cursor-pointer"
             >
@@ -323,7 +323,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
             </button>
             <button
               type="button"
-              disabled={pageIndex < 0 || pageIndex >= totalPages - 1}
+              disabled={transformBusy || pageIndex < 0 || pageIndex >= totalPages - 1}
               onClick={() => onReorder(pageIndex, pageIndex + 1)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/12 disabled:opacity-35 disabled:pointer-events-none text-slate-200 text-[11px] border border-white/10 transition cursor-pointer"
             >

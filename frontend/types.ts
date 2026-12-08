@@ -51,14 +51,24 @@ export type SortMode =
   | "PageNumberKeepUnnumberedPos"
   | "PageNumberUnnumberedFirst"
   | "PageNumberUnnumberedLast"
-  | "FileNameNatural";
+  | "FileNameNatural"
+  | "ManualOrder";
 
 export const SORT_MODE_OPTIONS: { value: SortMode; label: string }[] = [
   { value: "PageNumberKeepUnnumberedPos", label: "페이지 번호순 (미인식 위치 유지)" },
   { value: "PageNumberUnnumberedFirst", label: "페이지 번호순 (미인식 맨 앞)" },
   { value: "PageNumberUnnumberedLast", label: "페이지 번호순 (미인식 맨 뒤)" },
   { value: "FileNameNatural", label: "파일명순" },
+  { value: "ManualOrder", label: "직접 정렬" },
 ];
+
+export type PagePlacement = "before" | "after";
+
+export interface ReorderPageResponse {
+  pages: PageItem[];
+  sort_mode: SortMode;
+  changed: boolean;
+}
 
 export interface PdfExportSettings {
   resize_enabled: boolean;

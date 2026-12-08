@@ -1,7 +1,8 @@
 use crate::folder_tree::FolderTree;
 use crate::image_util;
 use crate::models::{
-    NormRect, OcrEngineKind, OcrLine, OcrStatus, PageItem, PageOcrData, PdfExportSettings, SortMode,
+    NormRect, OcrEngineKind, OcrLine, OcrStatus, PageItem, PageOcrData, PagePlacement,
+    PdfExportSettings, SortMode,
 };
 use crate::ocr;
 use crate::paddle_ocr;
@@ -136,6 +137,13 @@ pub struct LoadDirResponse {
     pub restored_count: usize,
     pub new_count: usize,
     pub has_saved_project: bool,
+}
+
+#[derive(Serialize)]
+struct ReorderPageResponse {
+    pages: Vec<PageItemDto>,
+    sort_mode: SortMode,
+    changed: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -918,17 +926,38 @@ fn set_manual_page(
 }
 
 #[tauri::command]
-fn reorder_page(state: State<'_, AppState>, from_idx: usize, to_idx: usize) -> Vec<PageItemDto> {
-    let dtos = {
+fn reorder_page(
+    state: State<'_, AppState>,
+    source_path: String,
+    target_path: String,
+    placement: PagePlacement,
+) -> Result<ReorderPageResponse, String> {
+    if state.ocr_running.load(Ordering::Relaxed) || state.pdf_running.load(Ordering::Relaxed) {
+        return Err("OCR 분석 또는 PDF 생성이 끝나면 페이지를 이동할 수 있습니다.".to_string());
+    }
+
+    let response = {
+        let mut sort_mode = state.sort_mode.lock().unwrap();
         let mut pages = state.pages.lock().unwrap();
-        if from_idx < pages.len() && to_idx < pages.len() && from_idx != to_idx {
-            let item = pages.remove(from_idx);
-            pages.insert(to_idx, item);
+        let changed = page_number::move_page_relative(
+            &mut pages,
+            Path::new(&source_path),
+            Path::new(&target_path),
+            placement,
+        )?;
+        if changed {
+            *sort_mode = SortMode::ManualOrder;
         }
-        dto_list(&pages)
+        ReorderPageResponse {
+            pages: dto_list(&pages),
+            sort_mode: *sort_mode,
+            changed,
+        }
     };
-    auto_save_state(&state);
-    dtos
+    if response.changed {
+        auto_save_state(&state);
+    }
+    Ok(response)
 }
 
 fn ensure_idle_for_transform(state: &AppState) -> Result<(), String> {

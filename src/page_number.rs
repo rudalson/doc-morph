@@ -1,6 +1,7 @@
-use crate::models::{NormRect, OcrLine, PageItem, SortMode};
+use crate::models::{NormRect, OcrLine, PageItem, PagePlacement, SortMode};
 use regex::Regex;
 use std::cmp::Ordering;
+use std::path::Path;
 use std::sync::OnceLock;
 
 struct Candidate {
@@ -235,12 +236,12 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// Sorts pages in-place according to the selected `SortMode`.
 pub fn sort_pages(items: &mut [PageItem], mode: SortMode) {
-    // Start from deterministic natural filename baseline order
-    items.sort_by(|a, b| natural_cmp(&a.file_name, &b.file_name));
-
     match mode {
-        SortMode::FileNameNatural => {}
+        SortMode::ManualOrder => {}
+        SortMode::FileNameNatural => items.sort_by(|a, b| natural_cmp(&a.file_name, &b.file_name)),
         SortMode::PageNumberKeepUnnumberedPos => {
+            // Establish the filename-order slots before moving numbered pages.
+            items.sort_by(|a, b| natural_cmp(&a.file_name, &b.file_name));
             let numbered_slots: Vec<usize> = items
                 .iter()
                 .enumerate()
@@ -284,6 +285,28 @@ pub fn sort_pages(items: &mut [PageItem], mode: SortMode) {
             });
         }
     }
+}
+
+pub fn move_page_relative(
+    items: &mut [PageItem],
+    source: &Path,
+    target: &Path,
+    placement: PagePlacement,
+) -> Result<bool, String> {
+    let find_index = |path: &Path| items.iter().position(|item| item.path == path);
+    let from = find_index(source).ok_or("이동할 페이지를 현재 폴더에서 찾을 수 없습니다.")?;
+    let target =
+        find_index(target).ok_or("놓을 위치의 페이지를 현재 폴더에서 찾을 수 없습니다.")?;
+    let insertion_slot = target + usize::from(matches!(placement, PagePlacement::After));
+    let to = insertion_slot - usize::from(from < insertion_slot);
+
+    match from.cmp(&to) {
+        Ordering::Less => items[from..=to].rotate_left(1),
+        Ordering::Greater => items[to..=from].rotate_right(1),
+        Ordering::Equal => return Ok(false),
+    }
+
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -398,5 +421,39 @@ mod tests {
         let mut names = vec!["scan_10.jpg", "scan_2.jpg", "scan_1.jpg"];
         names.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(names, vec!["scan_1.jpg", "scan_2.jpg", "scan_10.jpg"]);
+    }
+
+    #[test]
+    fn moves_pages_before_and_after_targets_and_preserves_manual_order() {
+        let mut items = [
+            make_item("a.jpg", Some(1)),
+            make_item("b.jpg", None),
+            make_item("c.jpg", Some(3)),
+            make_item("d.jpg", Some(4)),
+        ];
+        let a = Path::new("a.jpg");
+        let b = Path::new("b.jpg");
+        let d = Path::new("d.jpg");
+
+        assert!(move_page_relative(&mut items, b, d, PagePlacement::After).unwrap());
+        assert_eq!(items[3].path.as_path(), b);
+        assert!(move_page_relative(&mut items, d, a, PagePlacement::Before).unwrap());
+        assert!(!move_page_relative(&mut items, a, d, PagePlacement::After).unwrap());
+        assert!(
+            move_page_relative(
+                &mut items,
+                b,
+                Path::new("missing.jpg"),
+                PagePlacement::Before
+            )
+            .is_err()
+        );
+
+        items[3].detected_page = Some(2);
+        sort_pages(&mut items, SortMode::ManualOrder);
+        assert_eq!(
+            items.map(|item| item.file_name),
+            ["d.jpg", "a.jpg", "c.jpg", "b.jpg"]
+        );
     }
 }

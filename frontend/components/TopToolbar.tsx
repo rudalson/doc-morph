@@ -166,7 +166,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               className="studio-button scan-button"
             >
               <ScanText className="w-3.5 h-3.5 text-lime-300" />
-              미분석 {pendingOcrCount}장 OCR & 정렬
+              미분석 {pendingOcrCount}장 OCR{sortMode === "ManualOrder" ? "" : " & 정렬"}
             </button>
             <button
               type="button"
@@ -186,7 +186,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             className="studio-button scan-button"
           >
             <ScanText className="w-3.5 h-3.5 text-lime-300" />
-            {doneOcrCount > 0 ? "전체 다시 OCR" : "OCR 분석 & 정렬"}
+            {doneOcrCount > 0 ? "전체 다시 OCR" : sortMode === "ManualOrder" ? "OCR 분석" : "OCR 분석 & 정렬"}
           </button>
         )}
 

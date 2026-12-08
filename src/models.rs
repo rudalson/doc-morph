@@ -119,6 +119,8 @@ pub enum SortMode {
     PageNumberUnnumberedLast,
     /// Pure natural filename order.
     FileNameNatural,
+    /// Preserve the order chosen by the user.
+    ManualOrder,
 }
 
 impl SortMode {
@@ -129,16 +131,25 @@ impl SortMode {
             SortMode::PageNumberUnnumberedFirst => "페이지 번호순 (미인식 맨 앞)",
             SortMode::PageNumberUnnumberedLast => "페이지 번호순 (미인식 맨 뒤)",
             SortMode::FileNameNatural => "파일명순",
+            SortMode::ManualOrder => "직접 정렬",
         }
     }
 
     #[allow(dead_code)]
-    pub const ALL: [SortMode; 4] = [
+    pub const ALL: [SortMode; 5] = [
         SortMode::PageNumberKeepUnnumberedPos,
         SortMode::PageNumberUnnumberedFirst,
         SortMode::PageNumberUnnumberedLast,
         SortMode::FileNameNatural,
+        SortMode::ManualOrder,
     ];
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PagePlacement {
+    Before,
+    After,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
