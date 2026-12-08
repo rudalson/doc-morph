@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Crop,
   Eye,
+  Image,
   Maximize2,
   RotateCcw,
   RotateCw,
@@ -73,9 +74,13 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
 
   if (!page) {
     return (
-      <div className="flex-1 flex items-center justify-center text-xs text-slate-500 p-4">
-        이미지를 선택하면 미리보기가 표시됩니다.
-      </div>
+      <>
+        <div className="panel-heading"><h2><Image size={15} aria-hidden="true" /> 미리보기</h2></div>
+        <div className="preview-placeholder">
+          <div aria-hidden="true"><Image size={25} strokeWidth={1.3} /></div>
+          <p>이미지를 선택하면 미리보기가 표시됩니다.</p>
+        </div>
+      </>
     );
   }
 
@@ -91,30 +96,28 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
     }
   };
 
+  const previewAspect = page.display_width > 0 && page.display_height > 0
+    ? page.display_width / page.display_height
+    : 1;
+
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header bar */}
-      <div className="px-3 py-2 border-b border-white/8 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center bg-white/5 rounded-lg p-0.5 border border-white/8">
+      <div className="preview-toolbar flex items-center justify-between gap-2 flex-wrap shrink-0">
+        <div className="preview-tabs flex items-center rounded-lg p-0.5">
           <button
             type="button"
             onClick={() => setTab("image")}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
-              tab === "image"
-                ? "bg-orange-500 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
+            aria-pressed={tab === "image"}
+            className="preview-tab"
           >
             이미지
           </button>
           <button
             type="button"
             onClick={() => setTab("text")}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
-              tab === "text"
-                ? "bg-orange-500 text-white shadow-sm"
-                : "text-slate-400 hover:text-white"
-            }`}
+            aria-pressed={tab === "text"}
+            className="preview-tab"
           >
             OCR 텍스트
           </button>
@@ -147,9 +150,9 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   disabled={transformBusy}
                   onClick={onOpenCrop}
                   title="이미지 자르기"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-slate-200 hover:bg-orange-500/30 hover:text-white disabled:opacity-40 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-slate-200 hover:bg-lime-500/30 hover:text-white disabled:opacity-40 transition cursor-pointer"
                 >
-                  <Crop className="w-3 h-3 text-orange-300" />
+                  <Crop className="w-3 h-3 text-lime-300" />
                   자르기
                 </button>
                 {(page.rotation_deg !== 0 || Math.abs(page.fine_angle_deg) >= 0.05 || page.crop_rect !== null) && (
@@ -158,7 +161,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                     disabled={transformBusy}
                     onClick={() => onResetTransforms(page.path)}
                     title="회전·자르기 초기화"
-                    className="p-1 rounded text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 transition cursor-pointer"
+                    className="p-1 rounded text-lime-200 hover:bg-lime-400/20 disabled:opacity-40 transition cursor-pointer"
                   >
                     <Undo2 className="w-3 h-3" />
                   </button>
@@ -170,7 +173,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                   type="checkbox"
                   checked={showOcrBoxes}
                   onChange={(e) => onToggleOcrBoxes(e.target.checked)}
-                  className="w-3.5 h-3.5 accent-orange-500 rounded cursor-pointer"
+                  className="w-3.5 h-3.5 accent-lime-500 rounded cursor-pointer"
                 />
                 <Eye className="w-3 h-3 text-sky-400" />
                 OCR
@@ -190,7 +193,7 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
       </div>
 
       {/* Main preview content */}
-      <div className="flex-1 min-h-0 p-2.5 bg-[#090b10]/70 overflow-hidden flex items-center justify-center">
+      <div className="preview-stage flex-1 min-h-0 p-2.5 overflow-hidden flex items-center justify-center">
         {tab === "image" ? (
           <div
             onDoubleClick={onOpenLightbox}
@@ -199,9 +202,11 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               onContextMenuPage(e, page);
             }}
             title="더블클릭하여 크게 보기 · 우클릭 메뉴"
-            className="relative max-w-full max-h-full flex items-center justify-center cursor-zoom-in group"
+            className="preview-frame relative cursor-zoom-in"
+            style={{ "--preview-aspect": previewAspect } as React.CSSProperties}
           >
             <img
+              key={previewUrl}
               ref={imgRef}
               src={previewUrl}
               alt={page.file_name}
@@ -210,8 +215,8 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
                 setLoadedSrc(previewUrl);
               }}
               onError={() => setErrorSrc(previewUrl)}
-              className="max-w-full max-h-full object-contain rounded shadow-xl shadow-black/60 select-none"
-              style={{ maxHeight: "100%", maxWidth: "100%" }}
+              data-loaded={loadedSrc === previewUrl || undefined}
+              className="preview-image h-full w-full object-contain rounded shadow-xl shadow-black/60 select-none"
               draggable={false}
             />
             {errorSrc === previewUrl ? (
@@ -265,13 +270,14 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               page.ocr_data?.full_text ||
               "아직 OCR 분석이 실행되지 않았습니다. 상단 'OCR 분석 & 정렬'을 눌러주세요."
             }
-            className="w-full h-full resize-none rounded-lg bg-[#121621] border border-white/10 p-2.5 text-xs text-slate-200 leading-relaxed focus:outline-none"
+            aria-label="인식된 OCR 텍스트"
+            className="studio-input preview-text w-full h-full resize-none p-2.5 leading-relaxed"
           />
         )}
       </div>
 
       {/* Footer editor */}
-      <div className="px-3 py-2.5 border-t border-white/8 bg-[#131722] space-y-2 shrink-0">
+      <div className="preview-editor px-3 py-2.5 space-y-2 shrink-0">
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-slate-400 shrink-0">페이지 번호</span>
           <input
@@ -284,12 +290,12 @@ export const PreviewPanel: React.FC<PreviewPanelProps> = ({
               }
             }}
             placeholder="없음"
-            className="w-16 px-2 py-1 rounded-md bg-[#0b0e15] border border-white/12 text-xs text-white text-center focus:outline-none focus:border-orange-400"
+            className="w-16 px-2 py-1 rounded-md bg-[#0b0e15] border border-white/12 text-xs text-white text-center focus:outline-none focus:border-lime-400"
           />
           <button
             type="button"
             onClick={commitPageNumber}
-            className="px-2.5 py-1 rounded-md bg-orange-500/25 hover:bg-orange-500/40 text-orange-200 text-[11px] font-medium border border-orange-400/30 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-md bg-lime-500/25 hover:bg-lime-500/40 text-lime-200 text-[11px] font-medium border border-lime-400/30 transition cursor-pointer"
           >
             적용
           </button>

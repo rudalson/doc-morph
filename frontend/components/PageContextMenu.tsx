@@ -72,7 +72,7 @@ export const PageContextMenu: React.FC<PageContextMenuProps> = ({
       style={{ left: `${left}px`, top: `${top}px` }}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 w-56 rounded-xl bg-[#181d29]/96 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 py-1.5 text-xs select-none"
+      className="studio-popover context-popover fixed z-50 w-56 py-1.5 text-xs select-none"
     >
       <div className="px-3 py-1.5 border-b border-white/8 mb-1">
         <div className="text-[11px] font-semibold text-slate-200 truncate">
@@ -106,7 +106,7 @@ export const PageContextMenu: React.FC<PageContextMenuProps> = ({
         }}
         className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-200 hover:bg-white/8 hover:text-white transition cursor-pointer"
       >
-        <RotateCcw className="w-3.5 h-3.5 text-orange-400" />
+        <RotateCcw className="w-3.5 h-3.5 text-lime-400" />
         왼쪽 90° 회전
       </button>
 
@@ -118,7 +118,7 @@ export const PageContextMenu: React.FC<PageContextMenuProps> = ({
         }}
         className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-200 hover:bg-white/8 hover:text-white transition cursor-pointer"
       >
-        <RotateCw className="w-3.5 h-3.5 text-orange-400" />
+        <RotateCw className="w-3.5 h-3.5 text-lime-400" />
         오른쪽 90° 회전
       </button>
 
@@ -141,9 +141,9 @@ export const PageContextMenu: React.FC<PageContextMenuProps> = ({
             onClose();
             onResetTransforms();
           }}
-          className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-amber-200 hover:bg-amber-500/15 hover:text-amber-100 transition cursor-pointer"
+          className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-lime-200 hover:bg-lime-400/15 hover:text-lime-100 transition cursor-pointer"
         >
-          <Undo2 className="w-3.5 h-3.5 text-amber-400" />
+          <Undo2 className="w-3.5 h-3.5 text-lime-300" />
           회전·자르기 초기화
         </button>
       )}
@@ -158,7 +158,7 @@ export const PageContextMenu: React.FC<PageContextMenuProps> = ({
         }}
         className="w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-200 hover:bg-white/8 hover:text-white transition cursor-pointer"
       >
-        <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
+        <FolderOpen className="w-3.5 h-3.5 text-[#b5c5ac]" />
         탐색기에서 위치 열기
       </button>
 
@@ -211,11 +211,11 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       onMouseDown={() => {
         if (!deleting) onCancel();
       }}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 select-none"
+      className="viewer-overlay fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 select-none"
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-[#161b26] border border-white/12 shadow-2xl shadow-black/80 p-5 space-y-4"
+        className="studio-popover w-full max-w-md p-5 space-y-4"
       >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-center justify-center shrink-0">
@@ -229,7 +229,7 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0d111a] border border-white/8 px-3.5 py-2.5 space-y-0.5">
+        <div className="rounded-xl bg-[#151a16] border border-white/8 px-3.5 py-2.5 space-y-0.5">
           <div className="text-xs font-medium text-slate-100 truncate">{page.file_name}</div>
           <div className="text-[11px] text-slate-400">
             {page.orig_width} × {page.orig_height} · {formatBytes(page.file_size)}

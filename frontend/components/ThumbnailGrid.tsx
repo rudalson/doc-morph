@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Crop, Search, Sliders, X } from "lucide-react";
+import { ArrowUp, Check, Crop, Image, LayoutGrid, Search, X } from "lucide-react";
+import { WorkspaceEmpty } from "./WorkspaceEmpty";
 import {
   docImgUrl,
   formatBytes,
@@ -18,6 +19,8 @@ interface ThumbnailGridProps {
   onChangeThumbSize: (v: number) => void;
   onNavigateDir: (path: string) => void;
   onGoUp: () => void;
+  onPickFolder: () => void;
+  shortcutsEnabled: boolean;
   onSelect: (path: string) => void;
   onChangeCheckedPaths: (paths: string[]) => void;
   onCropCheckedPages: () => void;
@@ -38,6 +41,8 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   onChangeThumbSize,
   onNavigateDir,
   onGoUp,
+  onPickFolder,
+  shortcutsEnabled,
   onSelect,
   onChangeCheckedPaths,
   onCropCheckedPages,
@@ -111,6 +116,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
 
   // Arrow-key navigation and Enter to open lightbox when no text field is focused
   useEffect(() => {
+    if (!shortcutsEnabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -118,6 +124,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
+          (target.tagName === "BUTTON" && e.key === "Enter") ||
           target.isContentEditable)
       ) {
         return;
@@ -146,7 +153,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [filteredEntries, pages, selectedPath, onSelect, onOpenLightbox, onRequestDeletePage]);
+  }, [filteredEntries, pages, selectedPath, shortcutsEnabled, onSelect, onOpenLightbox, onRequestDeletePage]);
 
   const filterButtons: { key: QuickFilter; label: string; count: number }[] = [
     { key: "all", label: "전체", count: pages.length },
@@ -155,16 +162,25 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
     { key: "unnumbered", label: "미인식", count: unnumberedCount },
   ];
 
+  const folderName = currentDir.split(/[\\/]/).filter(Boolean).at(-1) || "작업 공간";
+
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0d1017]">
+    <section className="glass-panel gallery-panel" aria-label="스캔 이미지">
       {/* Address + Search Bar */}
-      <div className="px-3.5 py-2.5 border-b border-white/8 bg-[#11151f] space-y-2 shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="gallery-header">
+        <div className="gallery-title-row">
+          <div className="gallery-heading">
+            <span className="gallery-icon"><LayoutGrid size={19} aria-hidden="true" /></span>
+            <h1 title={currentDir}>{folderName}</h1>
+          </div>
+          <span className="gallery-count"><Image size={14} aria-hidden="true" /> JPG {pages.length.toLocaleString("ko-KR")}장</span>
+        </div>
+        <div className="gallery-controls flex items-center gap-2">
           <button
             type="button"
             onClick={onGoUp}
             title="상위 폴더"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/6 hover:bg-white/12 text-slate-200 text-xs font-medium border border-white/10 transition cursor-pointer shrink-0"
+            className="studio-button shrink-0"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             상위
@@ -179,22 +195,25 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                 onNavigateDir(pathInput.trim());
               }
             }}
-            className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#090c12] border border-white/10 text-xs text-slate-100 focus:outline-none focus:border-orange-400 transition"
+            aria-label="폴더 경로"
+            className="studio-input gallery-path"
           />
 
-          <div className="relative w-52 shrink-0">
+          <div className="relative gallery-search shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="파일명 또는 OCR 검색..."
-              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#090c12] border border-white/10 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-orange-400 transition"
+              aria-label="파일명 또는 OCR 검색"
+              className="studio-input w-full pl-8 pr-7"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
+                aria-label="검색어 지우기"
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -202,8 +221,8 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 pl-2 border-l border-white/10 shrink-0">
-            <Sliders className="w-3.5 h-3.5 text-slate-400" />
+          <div className="flex items-center gap-2 pl-2 border-l border-white/10 shrink-0 gallery-size">
+            <LayoutGrid className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
             <input
               type="range"
               min={120}
@@ -211,7 +230,8 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
               value={thumbSize}
               onChange={(e) => onChangeThumbSize(Number(e.target.value))}
               title="썸네일 크기"
-              className="w-24 accent-orange-500 cursor-pointer"
+              aria-label="썸네일 크기"
+              className="studio-range"
             />
           </div>
         </div>
@@ -226,32 +246,23 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                   key={fb.key}
                   type="button"
                   onClick={() => setQuickFilter(fb.key)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
-                    active
-                      ? "bg-orange-500/25 border-orange-400/50 text-orange-100"
-                      : "bg-white/4 hover:bg-white/8 border-white/8 text-slate-400 hover:text-slate-200"
-                  }`}
+                  aria-pressed={active}
+                  className="gallery-filter"
                 >
                   <span>{fb.label}</span>
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                      active ? "bg-orange-400/30 text-white" : "bg-white/8 text-slate-400"
-                    }`}
-                  >
-                    {fb.count}
-                  </span>
+                  <span>{fb.count}</span>
                 </button>
               );
             })}
           </div>
-          <span className="text-[11px] text-slate-500 hidden md:inline">
+          {pages.length > 0 && <span className="gallery-key-hint text-[11px] text-slate-400">
             체크박스 / Ctrl·Shift+클릭: 다중 선택 · 더블클릭: 크게 보기
-          </span>
+          </span>}
         </div>
 
         {/* Multi-Select Action Bar */}
         {checkedPaths.length > 0 && (
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/35 border border-emerald-400/35 text-xs flex-wrap">
+          <div className="selection-bar flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs flex-wrap">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] tabular-nums">
                 {checkedPaths.length}장 선택됨
@@ -297,7 +308,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                   type="button"
                   disabled={transformBusy}
                   onClick={onClearCropCheckedPages}
-                  className="px-2.5 py-1 rounded-md bg-white/8 hover:bg-amber-500/20 disabled:opacity-40 text-amber-200 border border-white/10 text-[11px] font-medium transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-white/8 hover:bg-lime-400/20 disabled:opacity-40 text-lime-200 border border-white/10 text-[11px] font-medium transition cursor-pointer"
                 >
                   자르기 해제
                 </button>
@@ -317,31 +328,24 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
       </div>
 
       {/* Grid */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="gallery-content">
         {filteredEntries.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 text-sm gap-2">
-            <div>표시할 JPG 이미지가 없습니다.</div>
-            {pages.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickFilter("all");
-                  setSearchQuery("");
-                }}
-                className="text-xs text-orange-400 hover:text-orange-300 underline cursor-pointer"
-              >
-                필터 초기화
-              </button>
-            )}
-          </div>
+          <WorkspaceEmpty
+            filtered={pages.length > 0}
+            onPickFolder={onPickFolder}
+            onResetFilters={() => {
+              setQuickFilter("all");
+              setSearchQuery("");
+            }}
+          />
         ) : (
           <div
-            className="grid gap-3.5"
+            className="gallery-grid grid gap-3.5"
             style={{
               gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))`,
             }}
           >
-            {filteredEntries.map(({ page, index }) => {
+            {filteredEntries.map(({ page, index }, visibleIndex) => {
               const isSelected = selectedPath === page.path;
               const isChecked = checkedSet.has(page.path);
               const eff = resolveEffectivePage(page);
@@ -387,10 +391,10 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
               let badgeClass = "bg-slate-700/90 text-slate-200 border-slate-600/60";
               if (page.ocr_status === "Running") {
                 badgeText = "분석중";
-                badgeClass = "bg-sky-500/90 text-white border-sky-300/50 animate-pulse";
+                badgeClass = "scan-badge";
               } else if (eff !== null && isDup) {
                 badgeText = `중복 P.${eff}`;
-                badgeClass = "bg-amber-500/90 text-slate-950 font-bold border-amber-300/60";
+                badgeClass = "bg-lime-200/90 text-lime-950 font-bold border-lime-100/60";
               } else if (eff !== null) {
                 badgeText = `P.${eff}`;
                 badgeClass = "bg-emerald-500/90 text-white font-semibold border-emerald-300/50";
@@ -442,15 +446,11 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                     onContextMenuPage(e, page);
                   }}
                   title={`${page.file_name}\n${page.display_width}×${page.display_height} · ${formatBytes(page.file_size)}${page.rotation_deg !== 0 ? `\n회전: ${page.rotation_deg}°` : ""}${page.crop_rect ? "\n잘림 적용됨" : ""}${eff !== null ? `\n페이지: ${eff}` : ""}`}
-                  className={`group relative rounded-xl p-2 flex flex-col transition-all duration-150 cursor-pointer select-none ${
-                    isChecked && isSelected
-                      ? "bg-[#17282b] ring-2 ring-emerald-400 shadow-lg shadow-emerald-500/20"
-                      : isChecked
-                        ? "bg-emerald-950/25 ring-2 ring-emerald-400/75 hover:bg-emerald-950/35"
-                        : isSelected
-                          ? "bg-[#261c15] ring-2 ring-orange-400 shadow-lg shadow-orange-500/20"
-                          : "bg-[#151923] hover:bg-[#1b202e] ring-1 ring-white/8 hover:ring-white/20"
-                  } ${isDragTarget ? "ring-2 ring-sky-400 scale-[1.02]" : ""}`}
+                  className="document-card group"
+                  data-selected={isSelected || undefined}
+                  data-checked={isChecked || undefined}
+                  data-drop-target={isDragTarget || undefined}
+                  style={visibleIndex < 12 ? { "--card-delay": `${visibleIndex * 22}ms` } as React.CSSProperties : undefined}
                 >
                   {/* Top row: checkbox + order + badge */}
                   <div className="flex items-center justify-between gap-1 mb-1.5 px-0.5">
@@ -462,12 +462,14 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                           toggleCheck(page.path, e.shiftKey);
                         }}
                         title="다중 선택 (Shift+클릭으로 범위 선택)"
+                        aria-label={`${page.file_name} 다중 선택`}
+                        aria-pressed={isChecked}
                         className={`w-4 h-4 rounded flex items-center justify-center border transition cursor-pointer ${
                           isChecked
                             ? "bg-emerald-500 border-emerald-300 text-white shadow opacity-100"
                             : checkedPaths.length > 0
                               ? "bg-black/40 border-white/30 text-transparent hover:border-white/60 opacity-100"
-                              : "bg-black/40 border-white/30 text-transparent hover:border-white/60 opacity-0 group-hover:opacity-100"
+                              : "bg-black/40 border-white/30 text-transparent hover:border-white/60 opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
                         }`}
                       >
                         <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -484,7 +486,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                   </div>
 
                   {/* Paper preview frame */}
-                  <div className="relative aspect-[3/4] w-full rounded-lg bg-[#0b0d13] border border-white/6 overflow-hidden flex items-center justify-center p-1.5">
+                  <div className="document-image relative aspect-[3/4] w-full overflow-hidden flex items-center justify-center p-1.5">
                     <img
                       src={docImgUrl(page.path, 320, page.edit_version)}
                       alt={page.file_name}
@@ -493,8 +495,9 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
                       draggable={false}
                       className="max-w-full max-h-full object-contain rounded-sm shadow-md transition-transform duration-200 group-hover:scale-[1.02]"
                     />
+                    {page.ocr_status === "Running" && <div className="document-scan-line" aria-hidden="true" />}
                     {(page.rotation_deg !== 0 || Math.abs(page.fine_angle_deg) >= 0.05 || page.crop_rect !== null) && (
-                      <div className="absolute bottom-1 right-1 flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-950/90 border border-orange-400/40 text-[9.5px] font-medium text-orange-200 shadow">
+                      <div className="absolute bottom-1 right-1 flex items-center gap-1 px-1.5 py-0.5 rounded bg-lime-950/90 border border-lime-400/40 text-[9.5px] font-medium text-lime-200 shadow">
                         {page.rotation_deg !== 0 && <span>{page.rotation_deg}°</span>}
                         {Math.abs(page.fine_angle_deg) >= 0.05 && (
                           <span className="text-sky-300">
@@ -525,6 +528,6 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 };

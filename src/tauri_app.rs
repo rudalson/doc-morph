@@ -487,7 +487,10 @@ async fn get_initial_state(state: State<'_, AppState>) -> Result<InitialStateDto
     let scan_dir = state.current_dir.lock().unwrap().clone();
     let scan_target = scan_dir.clone();
 
-    let (quick_links, drives, ocr_langs, scan_res) = tauri::async_runtime::spawn_blocking(move || {
+    let ocr_info = tauri::async_runtime::spawn_blocking(|| {
+        (ocr::available_languages(), paddle_ocr::models_ready())
+    });
+    let (quick_links, drives, scan_res) = tauri::async_runtime::spawn_blocking(move || {
         let tree = FolderTree::new();
         let quick_links: Vec<DirEntryInfo> = tree
             .quick_links
@@ -502,16 +505,18 @@ async fn get_initial_state(state: State<'_, AppState>) -> Result<InitialStateDto
             .into_iter()
             .map(|p| p.display().to_string())
             .collect();
-        let ocr_langs = ocr::available_languages();
         let scan_res = if needs_scan {
             Some(scan_jpgs_with_restore(&scan_target))
         } else {
             None
         };
-        (quick_links, drives, ocr_langs, scan_res)
+        (quick_links, drives, scan_res)
     })
     .await
     .map_err(|e| format!("초기 상태 로드 실패: {}", e))?;
+    let (ocr_langs, paddle_models_ready) = ocr_info
+        .await
+        .map_err(|e| format!("OCR 엔진 정보 로드 실패: {}", e))?;
 
     if let Some((items, summary)) = scan_res
         && *state.current_dir.lock().unwrap() == scan_dir
@@ -547,7 +552,7 @@ async fn get_initial_state(state: State<'_, AppState>) -> Result<InitialStateDto
         ocr_langs,
         selected_lang,
         ocr_engine: OcrEngineKind::PaddleOcr,
-        paddle_models_ready: paddle_ocr::models_ready(),
+        paddle_models_ready,
         sort_mode,
         pages,
         restored_count,

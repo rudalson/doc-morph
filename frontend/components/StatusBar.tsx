@@ -51,7 +51,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   return (
     <>
       {lastPdf && lastPdf.ok && (
-        <div className="fixed bottom-10 right-4 z-40 max-w-md rounded-xl bg-[#161c29]/95 backdrop-blur-md border border-emerald-400/35 shadow-2xl shadow-black/60 p-3.5 flex items-start gap-3">
+        <div className="studio-popover status-toast fixed bottom-15 right-5 z-40 max-w-md p-3.5 flex items-start gap-3">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -91,8 +91,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         </div>
       )}
 
-      <footer className="h-7 shrink-0 border-t border-white/8 bg-[#10141e] px-3.5 flex items-center justify-between gap-3 text-[11px] text-slate-400 select-none">
+      <footer className="glass-panel studio-status">
         <div className="flex items-center gap-3 min-w-0">
+          <span className="status-dot" aria-hidden="true" />
           {selectedPage ? (
             <span className="text-slate-300 shrink-0">
               {selectedPage.orig_width} × {selectedPage.orig_height} (
@@ -105,7 +106,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <span>선택된 이미지 없음</span>
           )}
           <span className="text-slate-600">|</span>
-          <span className="truncate text-slate-400">{statusMessage}</span>
+          <span className="truncate text-slate-400" title={statusMessage}>{statusMessage}</span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -113,7 +114,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <select
             value={ocrEngine}
             onChange={(e) => onChangeEngine(e.target.value as OcrEngineKind)}
-            className="bg-white/5 text-slate-200 text-[11px] rounded px-1.5 py-0.5 border border-white/10 focus:outline-none cursor-pointer"
+            aria-label="OCR 엔진"
+            className="studio-input status-select"
           >
             <option value="PaddleOcr" className="bg-[#171b26] text-slate-100">
               PaddleOCR v5 (고정밀)
@@ -128,7 +130,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               <select
                 value={selectedLang ?? ""}
                 onChange={(e) => onChangeLang(e.target.value)}
-                className="bg-white/5 text-slate-200 text-[11px] rounded px-1.5 py-0.5 border border-white/10 focus:outline-none cursor-pointer"
+                aria-label="OCR 언어"
+                className="studio-input status-select"
               >
                 {ocrLangs.map(([tag, name]) => (
                   <option key={tag} value={tag} className="bg-[#171b26] text-slate-100">

@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { TopToolbar } from "./components/TopToolbar";
 import { FolderTreePanel } from "./components/FolderTreePanel";
 import { PreviewPanel } from "./components/PreviewPanel";
 import { ThumbnailGrid } from "./components/ThumbnailGrid";
-import { LightboxViewer } from "./components/LightboxViewer";
 import { StatusBar } from "./components/StatusBar";
 import { PageContextMenu, DeleteConfirmModal } from "./components/PageContextMenu";
 import {
@@ -30,6 +29,10 @@ import {
   SortMode,
 } from "./types";
 
+const LightboxViewer = lazy(() =>
+  import("./components/LightboxViewer").then(({ LightboxViewer }) => ({ default: LightboxViewer }))
+);
+
 function formatRestoreStatus(
   dir: string,
   total: number,
@@ -47,6 +50,8 @@ function formatRestoreStatus(
 }
 
 export default function App() {
+  const [initializing, setInitializing] = useState(true);
+  const initialStateRequest = useRef<Promise<InitialStateDto> | null>(null);
   const [currentDir, setCurrentDir] = useState("");
   const [quickLinks, setQuickLinks] = useState<DirEntryInfo[]>([]);
   const [drives, setDrives] = useState<string[]>([]);
@@ -97,14 +102,17 @@ export default function App() {
   const [backupLabel, setBackupLabel] = useState<string | null>(null);
 
   // Resizable panes
-  const [sidebarWidth, setSidebarWidth] = useState(340);
-  const [treeHeightPct, setTreeHeightPct] = useState(40);
+  const [sidebarWidth, setSidebarWidth] = useState(322);
+  const [treeHeightPct, setTreeHeightPct] = useState(46);
   const sidebarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let active = true;
+    const request = (initialStateRequest.current ??= invoke<InitialStateDto>("get_initial_state"));
     void (async () => {
       try {
-        const init = await invoke<InitialStateDto>("get_initial_state");
+        const init = await request;
+        if (!active) return;
         setCurrentDir(init.current_dir);
         setQuickLinks(init.quick_links);
         setDrives(init.drives);
@@ -125,9 +133,14 @@ export default function App() {
           )
         );
       } catch (err) {
-        setStatusMessage(`초기화 오류: ${String(err)}`);
+        if (active) setStatusMessage(`초기화 오류: ${String(err)}`);
+      } finally {
+        if (active) setInitializing(false);
       }
     })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -534,8 +547,10 @@ export default function App() {
     window.addEventListener("mouseup", onUp);
   };
 
+  if (initializing) return null;
+
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0d1017] text-slate-100 overflow-hidden">
+    <div className="doc-workspace">
       <TopToolbar
         hasPages={pages.length > 0}
         ocrRunning={ocrRunning}
@@ -565,14 +580,14 @@ export default function App() {
       />
 
       {/* Main 3-Pane Workspace */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="workspace-layout">
         {/* Left Sidebar: Folder Tree + Preview */}
         <aside
           ref={sidebarRef}
           style={{ width: `${sidebarWidth}px` }}
-          className="shrink-0 flex flex-col min-h-0 bg-[#121620] border-r border-white/8"
+          className="workspace-sidebar"
         >
-          <div style={{ height: `${treeHeightPct}%` }} className="min-h-0 flex flex-col">
+          <div style={{ height: `${treeHeightPct}%` }} className="glass-panel folder-panel">
             <FolderTreePanel
               currentDir={currentDir}
               quickLinks={quickLinks}
@@ -584,10 +599,10 @@ export default function App() {
 
           <div
             onMouseDown={startVerticalResize}
-            className="h-1.5 shrink-0 bg-white/4 hover:bg-orange-500/50 cursor-row-resize transition-colors border-y border-white/6"
+            className="workspace-divider workspace-divider-row"
           />
 
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="glass-panel preview-panel">
             <PreviewPanel
               page={selectedPage}
               pageIndex={selectedIndex}
@@ -623,7 +638,7 @@ export default function App() {
         {/* Horizontal Resize Handle */}
         <div
           onMouseDown={startSidebarResize}
-          className="w-1 shrink-0 bg-transparent hover:bg-orange-500/50 cursor-col-resize transition-colors"
+          className="workspace-divider workspace-divider-column"
         />
 
         {/* Central Thumbnail Grid */}
@@ -637,6 +652,8 @@ export default function App() {
           onChangeThumbSize={setThumbSize}
           onNavigateDir={(d) => void loadDirectory(d)}
           onGoUp={handleGoUp}
+          onPickFolder={() => void handlePickFolder()}
+          shortcutsEnabled={!lightboxOpen && !contextMenu && !pendingDelete}
           onSelect={(p) => setSelectedPath(p)}
           onChangeCheckedPaths={setCheckedPaths}
           onCropCheckedPages={() => {
@@ -684,28 +701,36 @@ export default function App() {
       />
 
       {lightboxOpen && selectedIndex >= 0 && (
-        <LightboxViewer
-          pages={pages}
-          currentIndex={selectedIndex}
-          showOcrBoxes={showOcrBoxes}
-          initialCropMode={lightboxStartCrop}
-          initialSelectedPaths={lightboxInitialTargets}
-          transformBusy={ocrRunning || pdfRunning}
-          onToggleOcrBoxes={setShowOcrBoxes}
-          onSelectIndex={(i) => {
-            if (pages[i]) setSelectedPath(pages[i].path);
-          }}
-          onSetManualPage={(path, mode, val) => void handleSetManualPage(path, mode, val)}
-          onRotatePage={(path, delta) => void handleRotatePage(path, delta)}
-          onSetFineAngle={(paths, deg) => handleSetFineAngle(paths, deg)}
-          onApplyCrop={(paths, rect, label) => void handleApplyCrop(paths, rect, label)}
-          onResetTransforms={(path) => void handleResetTransforms(path)}
-          onClose={() => {
-            setLightboxStartCrop(false);
-            setLightboxInitialTargets(undefined);
-            setLightboxOpen(false);
-          }}
-        />
+        <Suspense
+          fallback={
+            <div role="status" className="viewer-overlay fixed inset-0 z-50 grid place-items-center bg-[#0b0c0d]/96 text-sm text-slate-300">
+              이미지 뷰어를 여는 중…
+            </div>
+          }
+        >
+          <LightboxViewer
+            pages={pages}
+            currentIndex={selectedIndex}
+            showOcrBoxes={showOcrBoxes}
+            initialCropMode={lightboxStartCrop}
+            initialSelectedPaths={lightboxInitialTargets}
+            transformBusy={ocrRunning || pdfRunning}
+            onToggleOcrBoxes={setShowOcrBoxes}
+            onSelectIndex={(i) => {
+              if (pages[i]) setSelectedPath(pages[i].path);
+            }}
+            onSetManualPage={(path, mode, val) => void handleSetManualPage(path, mode, val)}
+            onRotatePage={(path, delta) => void handleRotatePage(path, delta)}
+            onSetFineAngle={(paths, deg) => handleSetFineAngle(paths, deg)}
+            onApplyCrop={(paths, rect, label) => void handleApplyCrop(paths, rect, label)}
+            onResetTransforms={(path) => void handleResetTransforms(path)}
+            onClose={() => {
+              setLightboxStartCrop(false);
+              setLightboxInitialTargets(undefined);
+              setLightboxOpen(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {contextMenu && (

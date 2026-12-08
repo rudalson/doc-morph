@@ -149,7 +149,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
   const currentPath = pages[currentIndex]?.path;
 
   return (
-    <aside className="w-80 lg:w-96 shrink-0 border-l border-white/10 bg-[#10141f] flex flex-col min-h-0 select-none">
+    <aside className="w-80 lg:w-96 shrink-0 border-l border-white/10 bg-[#1b221c] flex flex-col min-h-0 select-none">
       {/* Header */}
       <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -169,7 +169,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
       </div>
 
       {/* Quick Preset Chips + Range Add/Exclude */}
-      <div className="px-3 py-2.5 border-b border-white/8 space-y-2 shrink-0 bg-[#0d111a]/70">
+      <div className="px-3 py-2.5 border-b border-white/8 space-y-2 shrink-0 bg-[#151a16]/70">
         <div className="flex items-center gap-1 flex-wrap">
           <button
             type="button"
@@ -254,13 +254,13 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
                 }
               }}
               placeholder="예: 2-268, 4-100"
-              className="flex-1 min-w-0 px-2 py-1 rounded bg-[#090c12] border border-white/15 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-orange-400"
+              className="flex-1 min-w-0 px-2 py-1 rounded bg-[#141914] border border-white/15 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400"
             />
             <button
               type="button"
               disabled={Boolean(parsedRange.error) || parsedRange.indices.length === 0}
               onClick={() => applyRangeDelta("add")}
-              className="px-2 py-1 rounded bg-orange-600/80 hover:bg-orange-500 disabled:opacity-40 text-[10.5px] font-semibold text-white transition cursor-pointer shrink-0"
+              className="px-2 py-1 rounded bg-lime-800/80 hover:bg-lime-700 disabled:opacity-40 text-[10.5px] font-semibold text-white transition cursor-pointer shrink-0"
             >
               +추가
             </button>
@@ -279,7 +279,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
         </div>
 
         {/* View filter tabs */}
-        <div className="grid grid-cols-3 gap-1 bg-[#090c12] p-0.5 rounded-lg border border-white/8">
+        <div className="grid grid-cols-3 gap-1 bg-[#141914] p-0.5 rounded-lg border border-white/8">
           {(
             [
               ["all", `전체 (${pages.length})`],
@@ -293,7 +293,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
               onClick={() => setViewFilter(key)}
               className={`py-1 rounded-md text-[10.5px] font-medium transition cursor-pointer ${
                 viewFilter === key
-                  ? "bg-orange-500 text-white shadow-sm"
+                  ? "bg-lime-300 text-lime-950 shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
@@ -330,12 +330,12 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
                   isSel
                     ? "bg-emerald-950/40 border-emerald-400/80 ring-1 ring-emerald-400/40"
                     : isCurrent
-                      ? "bg-orange-950/30 border-orange-400/50 hover:border-white/30"
-                      : "bg-[#151a27] border-white/8 hover:border-white/25"
+                      ? "bg-lime-950/30 border-lime-400/50 hover:border-white/30"
+                      : "bg-[#252d25] border-white/8 hover:border-white/25"
                 }`}
               >
                 {/* Image */}
-                <div className="relative aspect-[3/4] w-full rounded bg-[#090b10] overflow-hidden flex items-center justify-center">
+                <div className="relative aspect-[3/4] w-full rounded bg-[#101510] overflow-hidden flex items-center justify-center">
                   <img
                     src={docImgUrl(p.path, 320, p.edit_version)}
                     alt={p.file_name}
@@ -369,7 +369,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
                       onInspectPage(idx);
                     }}
                     title="이 페이지를 캔버스에 띄워 자르기 위치 확인"
-                    className="absolute bottom-1 left-1 opacity-0 group-hover:opacity-100 p-1 rounded bg-black/80 hover:bg-orange-600 text-slate-200 hover:text-white transition cursor-pointer"
+                    className="absolute bottom-1 left-1 opacity-0 group-hover:opacity-100 p-1 rounded bg-black/80 hover:bg-lime-800 text-slate-200 hover:text-white transition cursor-pointer"
                   >
                     <Eye className="w-2.5 h-2.5" />
                   </button>
@@ -377,12 +377,12 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
                   {/* Status chips (bottom-right) */}
                   <div className="absolute bottom-1 right-1 flex items-center gap-0.5 pointer-events-none">
                     {isCurrent && (
-                      <span className="px-1 py-0.2 rounded bg-orange-600/90 text-[8.5px] font-semibold text-white">
+                      <span className="px-1 py-0.2 rounded bg-lime-800/90 text-[8.5px] font-semibold text-white">
                         현재
                       </span>
                     )}
                     {p.crop_rect !== null && (
-                      <span className="px-1 py-0.2 rounded bg-amber-500/90 text-[8.5px] font-semibold text-slate-950">
+                      <span className="px-1 py-0.2 rounded bg-lime-200/90 text-[8.5px] font-semibold text-lime-950">
                         잘림
                       </span>
                     )}
@@ -395,7 +395,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
       </div>
 
       {/* Sticky Footer */}
-      <div className="px-3 py-2.5 border-t border-white/10 bg-[#0d111a] space-y-2 shrink-0">
+      <div className="px-3 py-2.5 border-t border-white/10 bg-[#151a16] space-y-2 shrink-0">
         <div className="text-[10px] text-slate-400 text-center">
           클릭: 선택 · Shift+클릭: 범위 · 더블클릭: 캔버스 미리보기
         </div>
@@ -412,7 +412,7 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
             type="button"
             disabled={transformBusy}
             onClick={onClearSelected}
-            className="w-full py-1.5 rounded-lg bg-white/6 hover:bg-amber-500/20 disabled:opacity-40 text-amber-200 border border-white/10 text-[11px] font-medium transition cursor-pointer"
+            className="w-full py-1.5 rounded-lg bg-white/6 hover:bg-lime-400/20 disabled:opacity-40 text-lime-200 border border-white/10 text-[11px] font-medium transition cursor-pointer"
           >
             선택 자르기 해제
           </button>
