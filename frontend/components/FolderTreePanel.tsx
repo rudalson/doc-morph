@@ -5,7 +5,6 @@ import {
   Folder,
   FolderOpen,
   HardDrive,
-  RefreshCw,
   PanelsTopLeft,
 } from "lucide-react";
 import { DirEntryInfo } from "../types";
@@ -49,7 +48,6 @@ export const FolderTreePanel: React.FC<FolderTreePanelProps> = ({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [childrenCache, setChildrenCache] = useState<Record<string, DirEntryInfo[]>>({});
   const [pendingFocus, setPendingFocus] = useState<{ key: string; nonce: number } | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   const loadingKeysRef = useRef<Set<string>>(new Set());
   const expandedPathsRef = useRef<Map<string, string>>(new Map());
@@ -95,40 +93,35 @@ export const FolderTreePanel: React.FC<FolderTreePanelProps> = ({
   );
 
   const refreshTree = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const targets = new Map<string, string>(expandedPathsRef.current);
-      if (currentDir) {
-        for (const a of getAncestors(currentDir)) {
-          targets.set(normalizePathKey(a), a);
-        }
+    const targets = new Map<string, string>(expandedPathsRef.current);
+    if (currentDir) {
+      for (const a of getAncestors(currentDir)) {
+        targets.set(normalizePathKey(a), a);
       }
-      for (const d of drives) {
-        const k = normalizePathKey(d);
-        if (expanded.has(k)) {
-          targets.set(k, d);
-        }
-      }
-
-      const entries = await Promise.all(
-        Array.from(targets.entries()).map(async ([key, rawPath]) => {
-          try {
-            const dirs = await invoke<DirEntryInfo[]>("list_subdirectories", { dir: rawPath });
-            return [key, dirs] as const;
-          } catch {
-            return [key, [] as DirEntryInfo[]] as const;
-          }
-        })
-      );
-
-      const freshCache: Record<string, DirEntryInfo[]> = {};
-      for (const [key, dirs] of entries) {
-        freshCache[key] = dirs;
-      }
-      setChildrenCache(freshCache);
-    } finally {
-      setRefreshing(false);
     }
+    for (const d of drives) {
+      const k = normalizePathKey(d);
+      if (expanded.has(k)) {
+        targets.set(k, d);
+      }
+    }
+
+    const entries = await Promise.all(
+      Array.from(targets.entries()).map(async ([key, rawPath]) => {
+        try {
+          const dirs = await invoke<DirEntryInfo[]>("list_subdirectories", { dir: rawPath });
+          return [key, dirs] as const;
+        } catch {
+          return [key, [] as DirEntryInfo[]] as const;
+        }
+      })
+    );
+
+    const freshCache: Record<string, DirEntryInfo[]> = {};
+    for (const [key, dirs] of entries) {
+      freshCache[key] = dirs;
+    }
+    setChildrenCache(freshCache);
   }, [currentDir, drives, expanded]);
 
   useEffect(() => {
@@ -244,15 +237,6 @@ export const FolderTreePanel: React.FC<FolderTreePanelProps> = ({
     <div className="flex flex-col h-full min-h-0">
       <div className="panel-heading">
         <h2><PanelsTopLeft size={15} aria-hidden="true" /> 폴더 탐색기</h2>
-        <button
-          type="button"
-          onClick={() => void refreshTree()}
-          title="폴더 트리 새로고침"
-          aria-label="폴더 트리 새로고침"
-          className="studio-button studio-icon-button refresh-button"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-lime-300" : ""}`} />
-        </button>
       </div>
 
       {/* Quick Links */}

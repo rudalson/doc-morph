@@ -167,7 +167,6 @@
 
 .panel-heading h2 { display: flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 650; }
 .panel-heading h2 svg { color: #c4d0bb; }
-.panel-heading .studio-icon-button { min-height: 28px; width: 28px; }
 
 .folder-quick-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 10px 11px 9px; }
 .folder-quick-links .studio-button { justify-content: flex-start; min-height: 28px; padding-left: 8px; font-size: 11px; }
