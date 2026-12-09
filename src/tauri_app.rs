@@ -1065,19 +1065,22 @@ fn rotate_page(
     Ok(dtos)
 }
 
-#[tauri::command]
-fn set_fine_angle(
-    state: State<'_, AppState>,
+fn apply_page_edits(
+    state: &AppState,
     paths: Vec<String>,
-    angle_deg: f32,
+    angle_deg: Option<f32>,
+    crop_update: Option<Option<NormRect>>,
 ) -> Result<Vec<PageItemDto>, String> {
-    ensure_idle_for_transform(&state)?;
-    if !angle_deg.is_finite() {
-        return Err("유효하지 않은 각도입니다.".to_string());
-    }
-    let clamped = angle_deg.clamp(-45.0, 45.0);
-    let rounded = (clamped * 10.0).round() / 10.0;
-    let normalized = if rounded.abs() < 0.05 { 0.0 } else { rounded };
+    ensure_idle_for_transform(state)?;
+    let angle = match angle_deg {
+        Some(angle) if angle.is_finite() => {
+            let rounded = (angle.clamp(-45.0, 45.0) * 10.0).round() / 10.0;
+            Some(if rounded == 0.0 { 0.0 } else { rounded })
+        }
+        Some(_) => return Err("유효하지 않은 각도입니다.".to_string()),
+        None => None,
+    };
+    let crop = crop_update.map(|rect| rect.and_then(normalize_crop_rect));
 
     let target_set: HashSet<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     if target_set.is_empty() {
@@ -1087,23 +1090,38 @@ fn set_fine_angle(
     let mut modified = Vec::new();
     let dtos = {
         let mut pages = state.pages.lock().unwrap();
-        for item in pages.iter_mut() {
-            if target_set.contains(&item.path) {
-                if (item.fine_angle_deg - normalized).abs() < 0.001 {
-                    continue;
-                }
-                item.fine_angle_deg = normalized;
-                mark_page_transformed(item);
-                modified.push((item.path.clone(), PageTransform::from_item(item)));
-            }
+        let matched_count = pages.iter().filter(|p| target_set.contains(&p.path)).count();
+        if matched_count != target_set.len() {
+            return Err("현재 폴더에서 적용할 페이지를 찾을 수 없습니다.".to_string());
         }
+
+        for item in pages.iter_mut().filter(|p| target_set.contains(&p.path)) {
+            let next_angle = angle.unwrap_or(item.fine_angle_deg);
+            let next_crop = crop.unwrap_or(item.crop_rect);
+            if (item.fine_angle_deg - next_angle).abs() < 0.001 && item.crop_rect == next_crop {
+                continue;
+            }
+            item.fine_angle_deg = next_angle;
+            item.crop_rect = next_crop;
+            mark_page_transformed(item);
+            modified.push((item.path.clone(), PageTransform::from_item(item)));
+        }
+        sync_transforms_and_invalidate(state, &modified);
         dto_list(&pages)
     };
-    sync_transforms_and_invalidate(&state, &modified);
     if !modified.is_empty() {
-        auto_save_state(&state);
+        auto_save_state(state);
     }
     Ok(dtos)
+}
+
+#[tauri::command]
+fn set_fine_angle(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    angle_deg: f32,
+) -> Result<Vec<PageItemDto>, String> {
+    apply_page_edits(&state, paths, Some(angle_deg), None)
 }
 
 #[tauri::command]
@@ -1111,33 +1129,9 @@ fn set_crop_rect(
     state: State<'_, AppState>,
     paths: Vec<String>,
     crop_rect: Option<NormRect>,
+    angle_deg: Option<f32>,
 ) -> Result<Vec<PageItemDto>, String> {
-    ensure_idle_for_transform(&state)?;
-    let target_set: HashSet<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    if target_set.is_empty() {
-        return Err("적용할 페이지가 없습니다.".to_string());
-    }
-    let normalized = crop_rect.and_then(normalize_crop_rect);
-    let mut modified = Vec::new();
-    let dtos = {
-        let mut pages = state.pages.lock().unwrap();
-        for item in pages.iter_mut() {
-            if target_set.contains(&item.path) {
-                if item.crop_rect == normalized {
-                    continue;
-                }
-                item.crop_rect = normalized;
-                mark_page_transformed(item);
-                modified.push((item.path.clone(), PageTransform::from_item(item)));
-            }
-        }
-        dto_list(&pages)
-    };
-    sync_transforms_and_invalidate(&state, &modified);
-    if !modified.is_empty() {
-        auto_save_state(&state);
-    }
-    Ok(dtos)
+    apply_page_edits(&state, paths, angle_deg, Some(crop_rect))
 }
 
 #[tauri::command]

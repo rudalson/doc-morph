@@ -49,10 +49,12 @@ interface CropTargetPanelProps {
   currentIndex: number;
   selectedPaths: Set<string>;
   transformBusy?: boolean;
+  cropIncludesAngle: boolean;
   onChangeSelected: (next: Set<string>) => void;
   onInspectPage: (idx: number) => void;
-  onApplySelected: () => void;
-  onClearSelected: () => void;
+  onApplySelected?: () => void;
+  onClearSelected?: () => void;
+  onApplyAngle?: () => void;
   onClosePanel: () => void;
 }
 
@@ -63,10 +65,12 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
   currentIndex,
   selectedPaths,
   transformBusy = false,
+  cropIncludesAngle,
   onChangeSelected,
   onInspectPage,
   onApplySelected,
   onClearSelected,
+  onApplyAngle,
   onClosePanel,
 }) => {
   const [rangeInput, setRangeInput] = useState("");
@@ -399,15 +403,27 @@ export const CropTargetPanel: React.FC<CropTargetPanelProps> = ({
         <div className="text-[10px] text-slate-400 text-center">
           클릭: 선택 · Shift+클릭: 범위 · 더블클릭: 캔버스 미리보기
         </div>
-        <button
-          type="button"
-          disabled={transformBusy || selectedPaths.size === 0}
-          onClick={onApplySelected}
-          className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold shadow-md shadow-emerald-950/50 transition cursor-pointer"
-        >
-          선택한 {selectedPaths.size}장에 자르기 적용
-        </button>
-        {selectedHasCrop && (
+        {onApplySelected && (
+          <button
+            type="button"
+            disabled={transformBusy || selectedPaths.size === 0}
+            onClick={onApplySelected}
+            className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold shadow-md shadow-emerald-950/50 transition cursor-pointer"
+          >
+            선택한 {selectedPaths.size}장에 {cropIncludesAngle ? "자르기·각도" : "자르기"} 적용
+          </button>
+        )}
+        {onApplyAngle && (
+          <button
+            type="button"
+            disabled={transformBusy || selectedPaths.size === 0}
+            onClick={onApplyAngle}
+            className="w-full py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-100 text-xs font-semibold disabled:opacity-40 transition cursor-pointer"
+          >
+            선택한 {selectedPaths.size}장에 각도만 적용
+          </button>
+        )}
+        {onClearSelected && selectedHasCrop && (
           <button
             type="button"
             disabled={transformBusy}

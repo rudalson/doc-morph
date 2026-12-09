@@ -372,10 +372,10 @@ export default function App() {
       setPages(updated);
       const rounded = Math.round(angleDeg * 10) / 10;
       if (Math.abs(rounded) < 0.05) {
-        setStatusMessage("미세 각도 보정이 초기화되었습니다.");
+        setStatusMessage(`미세 각도 보정이 초기화되었습니다. (${paths.length}장)`);
       } else {
         setStatusMessage(
-          `각도 보정 적용됨: ${rounded > 0 ? "+" : ""}${rounded.toFixed(1)}° (OCR 재분석 권장)`
+          `각도 보정 적용됨: ${rounded > 0 ? "+" : ""}${rounded.toFixed(1)}° · ${paths.length}장 (OCR 재분석 권장)`
         );
       }
     } catch (err) {
@@ -386,23 +386,28 @@ export default function App() {
   const handleApplyCrop = async (
     paths: string[],
     cropRect: NormRect | null,
-    label?: string
+    label?: string,
+    angleDeg?: number
   ) => {
-    if (paths.length === 0) return;
+    if (paths.length === 0) return false;
     try {
       const updated = await invoke<PageItem[]>("set_crop_rect", {
         paths,
         cropRect,
+        angleDeg: angleDeg ?? null,
       });
       setPages(updated);
       const desc = label ?? (paths.length === 1 ? "현재 페이지" : `${paths.length}장`);
       if (cropRect) {
-        setStatusMessage(`자르기 영역 적용됨: ${desc} (OCR 재분석 권장)`);
+        const edits = angleDeg === undefined ? "자르기 영역" : `자르기·각도 ${angleDeg.toFixed(1)}°`;
+        setStatusMessage(`${edits} 적용됨: ${desc} (OCR 재분석 권장)`);
       } else {
         setStatusMessage(`자르기 해제됨: ${desc}`);
       }
+      return true;
     } catch (err) {
       setStatusMessage(String(err));
+      return false;
     }
   };
 
@@ -740,7 +745,7 @@ export default function App() {
             onSetManualPage={(path, mode, val) => void handleSetManualPage(path, mode, val)}
             onRotatePage={(path, delta) => void handleRotatePage(path, delta)}
             onSetFineAngle={(paths, deg) => handleSetFineAngle(paths, deg)}
-            onApplyCrop={(paths, rect, label) => void handleApplyCrop(paths, rect, label)}
+            onApplyCrop={handleApplyCrop}
             onResetTransforms={(path) => void handleResetTransforms(path)}
             onClose={() => {
               setLightboxStartCrop(false);

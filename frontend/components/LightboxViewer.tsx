@@ -62,7 +62,12 @@ interface LightboxViewerProps {
   onSetManualPage: (path: string, mode: "set" | "reset", value: number | null) => void;
   onRotatePage: (path: string, deltaDeg: number) => void;
   onSetFineAngle: (paths: string[], angleDeg: number) => Promise<void> | void;
-  onApplyCrop: (paths: string[], rect: NormRect | null, label?: string) => void;
+  onApplyCrop: (
+    paths: string[],
+    rect: NormRect | null,
+    label: string,
+    angleDeg?: number
+  ) => Promise<boolean>;
   onResetTransforms: (path: string) => void;
   onClose: () => void;
 }
@@ -73,7 +78,7 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
   showOcrBoxes,
   initialCropMode = false,
   initialSelectedPaths,
-  transformBusy = false,
+  transformBusy: backgroundBusy = false,
   onToggleOcrBoxes,
   onSelectIndex,
   onSetManualPage,
@@ -100,6 +105,9 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
   const [cropMode, setCropMode] = useState(initialCropMode);
   const [angleMode, setAngleMode] = useState(false);
   const [draftAngle, setDraftAngle] = useState<number>(page?.fine_angle_deg ?? 0);
+  const [includeAngleInCrop, setIncludeAngleInCrop] = useState(true);
+  const [applyingEdits, setApplyingEdits] = useState(false);
+  const transformBusy = backgroundBusy || applyingEdits;
   const [showTargetPanel, setShowTargetPanel] = useState(true);
   const [cropTargetPaths, setCropTargetPaths] = useState<Set<string>>(() =>
     initialSelectedPaths && initialSelectedPaths.length > 0
@@ -174,7 +182,7 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
     if (!page) return;
     setCropMode(true);
     setShowTargetPanel(true);
-    setCropTargetPaths(new Set([page.path]));
+    if (!angleMode) setCropTargetPaths(new Set([page.path]));
     setFitMode(true);
     setPan({ x: 0, y: 0 });
     setDraftCrop(page.crop_rect ? { ...page.crop_rect } : DEFAULT_CROP);
@@ -269,22 +277,42 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
   const cropPxH = Math.max(1, Math.round(draftCrop.h * rotH));
   const hasFineAngle = Math.abs(page.fine_angle_deg) >= 0.05;
   const hasTransforms = page.rotation_deg !== 0 || hasFineAngle || page.crop_rect !== null;
-  const previewAngleDelta = draftAngle - page.fine_angle_deg;
+  const editAngle = angleMode ? draftAngle : page.fine_angle_deg;
+  const previewAngleDelta = editAngle - page.fine_angle_deg;
+  const canIncludeAngle = Math.abs(editAngle) >= 0.05 || Math.abs(previewAngleDelta) >= 0.05;
+  const cropAngle = canIncludeAngle && includeAngleInCrop ? editAngle : undefined;
   const orderedTargetPaths = pages
     .filter((p) => cropTargetPaths.has(p.path))
     .map((p) => p.path);
+  const selectedTargetLabel = orderedTargetPaths.length === pages.length
+    ? `전체 페이지 (${orderedTargetPaths.length}장)`
+    : `선택 ${orderedTargetPaths.length}장`;
+  const targetPanelVisible = (cropMode || angleMode) && showTargetPanel;
+  const textDrawerVisible = showTextDrawer && !cropMode && !targetPanelVisible;
 
   const applyToTargetPaths = async (
     targetPaths: string[],
     rect: NormRect | null,
     label: string
   ) => {
-    if (targetPaths.length === 0) return;
-    if (rect !== null && Math.abs(draftAngle - page.fine_angle_deg) >= 0.05) {
-      await onSetFineAngle([page.path], draftAngle);
+    if (transformBusy || targetPaths.length === 0) return;
+    setApplyingEdits(true);
+    try {
+      const applied = await onApplyCrop(targetPaths, rect, label, rect ? cropAngle : undefined);
+      if (applied) setCropMode(false);
+    } finally {
+      setApplyingEdits(false);
     }
-    onApplyCrop(targetPaths, rect, label);
-    setCropMode(false);
+  };
+
+  const applyAngleToPaths = async (targetPaths: string[]) => {
+    if (transformBusy || targetPaths.length === 0) return;
+    setApplyingEdits(true);
+    try {
+      await onSetFineAngle(targetPaths, editAngle);
+    } finally {
+      setApplyingEdits(false);
+    }
   };
 
   const commitPageNumber = () => {
@@ -489,6 +517,7 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
                   setAngleMode(false);
                 } else {
                   setAngleMode(true);
+                  setShowTargetPanel(true);
                 }
               }}
               title="스캔 기울기 미세 각도 보정 (-15° ~ +15°)"
@@ -604,9 +633,12 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
 
           <button
             type="button"
-            onClick={() => setShowTextDrawer((v) => !v)}
+            onClick={() => {
+              if (angleMode && !cropMode) setShowTargetPanel(false);
+              setShowTextDrawer(!textDrawerVisible);
+            }}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
-              showTextDrawer
+              textDrawerVisible
                 ? "bg-lime-500/25 border-lime-400/40 text-lime-200"
                 : "bg-white/5 border-white/10 text-slate-300 hover:text-white"
             }`}
@@ -647,19 +679,37 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
       </div>
 
       {/* Crop Mode Sub-Toolbar */}
-      {cropMode && (
+      {(cropMode || angleMode) && (
         <div className="h-11 shrink-0 px-3 border-b border-emerald-500/30 bg-emerald-950/45 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs min-w-0">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-semibold shrink-0">
-              <Crop className="w-3 h-3" />
-              자르기
-            </span>
-            <strong className="text-white tabular-nums shrink-0">
-              {cropPxW} × {cropPxH} px
-            </strong>
-            <span className="hidden 2xl:inline text-slate-300 truncate">
-              · 오른쪽 썸네일에서 적용할 페이지를 선택하세요
-            </span>
+            {cropMode ? (
+              <>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-semibold shrink-0">
+                  <Crop className="w-3 h-3" />
+                  자르기
+                </span>
+                <strong className="text-white tabular-nums shrink-0">
+                  {cropPxW} × {cropPxH} px
+                </strong>
+                {canIncludeAngle && (
+                  <label className="inline-flex items-center gap-1.5 text-sky-200 whitespace-nowrap cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="accent-sky-400"
+                      checked={includeAngleInCrop}
+                      disabled={transformBusy}
+                      onChange={(e) => setIncludeAngleInCrop(e.target.checked)}
+                    />
+                    각도 보정 포함 ({editAngle.toFixed(1)}°)
+                  </label>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-sky-200 font-medium">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                각도 보정 {editAngle.toFixed(1)}°
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -676,42 +726,36 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
               대상 썸네일 ({cropTargetPaths.size}장)
             </button>
 
-            <button
-              type="button"
-              disabled={transformBusy}
-              onClick={() =>
-                applyToTargetPaths([page.path], draftCrop, `#${currentIndex + 1} 현재 페이지`)
-              }
-              className="px-2.5 py-1 rounded-md bg-white/8 hover:bg-white/15 border border-white/12 text-slate-100 text-xs font-medium transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
-            >
-              현재만 적용
-            </button>
-
-            <button
-              type="button"
-              disabled={transformBusy || orderedTargetPaths.length === 0}
-              onClick={() =>
-                applyToTargetPaths(
-                  orderedTargetPaths,
-                  draftCrop,
-                  orderedTargetPaths.length === pages.length
-                    ? `전체 페이지 (${orderedTargetPaths.length}장)`
-                    : `선택 ${orderedTargetPaths.length}장`
-                )
-              }
-              className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
-            >
-              선택 {orderedTargetPaths.length}장 적용
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCropMode(false)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/6 hover:bg-white/14 text-slate-300 text-xs transition cursor-pointer whitespace-nowrap"
-            >
-              <X className="w-3.5 h-3.5" />
-              취소
-            </button>
+            {cropMode && (
+              <>
+                <button
+                  type="button"
+                  disabled={transformBusy}
+                  onClick={() =>
+                    void applyToTargetPaths([page.path], draftCrop, `#${currentIndex + 1} 현재 페이지`)
+                  }
+                  className="px-2.5 py-1 rounded-md bg-white/8 hover:bg-white/15 border border-white/12 text-slate-100 text-xs font-medium transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  현재만 적용
+                </button>
+                <button
+                  type="button"
+                  disabled={transformBusy || orderedTargetPaths.length === 0}
+                  onClick={() => void applyToTargetPaths(orderedTargetPaths, draftCrop, selectedTargetLabel)}
+                  className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  선택 {orderedTargetPaths.length}장 {cropAngle === undefined ? "적용" : "자르기·각도 적용"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCropMode(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/6 hover:bg-white/14 text-slate-300 text-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  취소
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1008,10 +1052,10 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
               <button
                 type="button"
                 disabled={transformBusy}
-                onClick={() => void onSetFineAngle([page.path], draftAngle)}
+                onClick={() => void applyAngleToPaths([page.path])}
                 className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold transition cursor-pointer shrink-0"
               >
-                적용
+                현재 각도 적용
               </button>
 
               <button
@@ -1029,38 +1073,28 @@ export const LightboxViewer: React.FC<LightboxViewerProps> = ({
           )}
         </div>
 
-        {/* Right Target Thumbnail Picker (Crop Mode) or OCR Text Drawer */}
-        {cropMode && showTargetPanel && (
+        {/* Right target thumbnail picker or OCR text drawer */}
+        {targetPanelVisible && (
           <CropTargetPanel
             pages={pages}
             currentIndex={currentIndex}
             selectedPaths={cropTargetPaths}
             transformBusy={transformBusy}
+            cropIncludesAngle={cropAngle !== undefined}
             onChangeSelected={setCropTargetPaths}
             onInspectPage={(idx) => onSelectIndex(idx)}
-            onApplySelected={() =>
-              applyToTargetPaths(
-                orderedTargetPaths,
-                draftCrop,
-                orderedTargetPaths.length === pages.length
-                  ? `전체 페이지 (${orderedTargetPaths.length}장)`
-                  : `선택 ${orderedTargetPaths.length}장`
-              )
-            }
-            onClearSelected={() =>
-              applyToTargetPaths(
-                orderedTargetPaths,
-                null,
-                orderedTargetPaths.length === pages.length
-                  ? `전체 페이지 (${orderedTargetPaths.length}장)`
-                  : `선택 ${orderedTargetPaths.length}장`
-              )
-            }
+            onApplySelected={cropMode
+              ? () => void applyToTargetPaths(orderedTargetPaths, draftCrop, selectedTargetLabel)
+              : undefined}
+            onClearSelected={cropMode
+              ? () => void applyToTargetPaths(orderedTargetPaths, null, selectedTargetLabel)
+              : undefined}
+            onApplyAngle={angleMode ? () => void applyAngleToPaths(orderedTargetPaths) : undefined}
             onClosePanel={() => setShowTargetPanel(false)}
           />
         )}
 
-        {showTextDrawer && !cropMode && (
+        {textDrawerVisible && (
           <aside className="w-80 shrink-0 border-l border-white/10 bg-[#1b221c] flex flex-col">
             <div className="px-3.5 py-2.5 border-b border-white/8 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-200">추출된 OCR 텍스트</span>
